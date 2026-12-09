@@ -1,0 +1,25 @@
+{
+  "name": "GymTrack Pro — Pelacak Progres & Beban Gym",
+  "short_name": "GymTrack Pro",
+  "description": "Aplikasi pelacak progres beban gym harian dengan pembeda 1 beban dan 2 beban serta grafik perkembangan.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

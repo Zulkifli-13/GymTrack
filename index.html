@@ -1,0 +1,1788 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GymTrack Pro — Pelacak Progres & Beban Gym</title>
+
+    <!-- PWA Metadata & Standalone Configuration -->
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="GymTrack Pro">
+    <meta name="description" content="Aplikasi pelacak progres beban gym harian dengan pembeda 1 beban dan 2 beban serta grafik perkembangan.">
+
+    <link id="pwa-manifest-link" rel="manifest" href="manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+    <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            950: '#090d16',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Chart.js untuk Grafik Progres -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Font Awesome (untuk ikon Support Developer sesuai panduan) & Lucide Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+        /* Kustomisasi Scrollbar & Utilitas Halus */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0f172a; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #334155; 
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569; 
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Animasi Modal */
+        @keyframes modalFadeIn {
+            from { opacity: 0; transform: translateY(12px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-modal {
+            animation: modalFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Animasi garis pemindai QRIS */
+        @keyframes scanLine {
+            0%, 100% { top: 8%; opacity: 0.35; }
+            50% { top: 88%; opacity: 0.9; }
+        }
+        .qris-scan-line {
+            animation: scanLine 2.8s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-emerald-500/30 selection:text-emerald-300">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-[90vw] sm:max-w-sm"></div>
+
+    <!-- Header / Navbar -->
+    <header class="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80">
+        <div class="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-2">
+            <!-- Brand -->
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 text-slate-950 shrink-0">
+                    <i data-lucide="dumbbell" class="w-5 h-5 stroke-[2.5]"></i>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-none truncate">GymTrack <span class="text-emerald-400">Pro</span></h1>
+                    <p class="text-[11px] text-slate-400 font-medium mt-0.5 truncate">Catatan & Progres Beban</p>
+                </div>
+            </div>
+
+            <!-- Action Buttons (Install PWA, Support Developer, Backup & Tambah Alat) -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                <!-- Tombol Install PWA (Muncul otomatis saat beforeinstallprompt / panduan install) -->
+                <button id="installAppBtn" type="button" onclick="handleInstallAppClick()" title="Instal Aplikasi ke HP"
+                    class="px-2.5 sm:px-3 py-2.5 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 hover:text-sky-200 border border-sky-500/30 transition active:scale-95 flex items-center gap-1.5 text-xs font-bold">
+                    <i data-lucide="smartphone" class="w-4 h-4 text-sky-400"></i>
+                    <span class="hidden md:inline">Install App</span>
+                </button>
+
+                <!-- Tombol Support Developer (QRIS) -->
+                <button id="supportHeaderBtn" type="button" title="Support Developer"
+                    class="px-2.5 sm:px-3 py-2.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 hover:text-amber-200 border border-amber-500/30 transition active:scale-95 flex items-center gap-1.5 text-xs font-bold">
+                    <i class="fa-solid fa-gift text-amber-400 text-xs sm:text-sm"></i>
+                    <span class="hidden sm:inline">Support</span>
+                </button>
+
+                <!-- Tombol Backup & File PWA -->
+                <button onclick="openDataModal()" title="Backup Data & File PWA" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 transition active:scale-95 flex items-center gap-1.5 text-xs font-medium">
+                    <i data-lucide="database" class="w-4 h-4 text-slate-400"></i>
+                    <span class="hidden lg:inline">Backup & PWA</span>
+                </button>
+
+                <!-- Tombol Tambah Alat -->
+                <button onclick="openEquipmentFormModal()" class="px-3 sm:px-3.5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition active:scale-95 flex items-center gap-1.5">
+                    <i data-lucide="plus" class="w-4 h-4 stroke-[2.5]"></i>
+                    <span>Tambah<span class="hidden sm:inline"> Alat</span></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 space-y-5">
+        
+        <!-- Ringkasan Statistik Cepat -->
+        <section class="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <div class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] sm:text-xs font-medium">Total Alat</span>
+                    <i data-lucide="layers" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400"></i>
+                </div>
+                <div id="stat-total-tools" class="text-xl sm:text-2xl font-extrabold text-white">0</div>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] sm:text-xs font-medium">1 Beban</span>
+                    <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                </div>
+                <div id="stat-single-tools" class="text-xl sm:text-2xl font-extrabold text-sky-400">0</div>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-800/80 rounded-2xl p-3 sm:p-4 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-slate-400 mb-1">
+                    <span class="text-[11px] sm:text-xs font-medium">2 Beban (2x)</span>
+                    <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                </div>
+                <div id="stat-double-tools" class="text-xl sm:text-2xl font-extrabold text-amber-400">0</div>
+            </div>
+        </section>
+
+        <!-- Pencarian & Filter -->
+        <section class="space-y-3">
+            <div class="flex flex-col sm:flex-row gap-2.5">
+                <!-- Search Input -->
+                <div class="relative flex-1">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                    <input type="text" id="search-input" placeholder="Cari nama alat atau otot..." 
+                        class="w-full bg-slate-900 border border-slate-800 focus:border-emerald-500 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none transition">
+                </div>
+
+                <!-- Filter Tipe Beban (Segmented Control) -->
+                <div class="bg-slate-900 p-1 rounded-xl border border-slate-800 flex items-center shrink-0">
+                    <button onclick="setLoadTypeFilter('all')" id="filter-type-all" class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-800 text-white shadow-sm">
+                        Semua
+                    </button>
+                    <button onclick="setLoadTypeFilter('single')" id="filter-type-single" class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-sky-300 flex items-center justify-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-sky-400"></span> 1 Beban
+                    </button>
+                    <button onclick="setLoadTypeFilter('double')" id="filter-type-double" class="flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-amber-300 flex items-center justify-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-amber-400"></span> 2 Beban
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filter Kategori Otot (Horizontal Scrollable Pills) -->
+            <div id="category-filters" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                <!-- Diisi otomatis via JS -->
+            </div>
+        </section>
+
+        <!-- Grid Kartu Alat Gym -->
+        <section id="equipment-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pb-12">
+            <!-- Kartu alat akan di-render di sini -->
+        </section>
+
+    </main>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3: BACKUP, RESTORE DATA & FILE PWA SIAP DEPLOY                  -->
+    <!-- ===================================================================== -->
+    <div id="modal-data" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-lg rounded-3xl max-h-[90vh] flex flex-col shadow-2xl animate-modal overflow-hidden">
+            <div class="px-5 py-4 flex items-center justify-between border-b border-slate-800 shrink-0">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="database" class="w-5 h-5 text-emerald-400"></i>
+                    <span>Backup Data & Deploy PWA</span>
+                </h3>
+                <button onclick="closeDataModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            
+            <div class="p-5 overflow-y-auto space-y-5">
+                <!-- Bagian A: Backup & Restore Data Latihan -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">1. Data Progres Gym (JSON)</h4>
+                        <span class="text-[11px] text-emerald-400 font-medium">Auto-Save Lokal</span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        Semua data alat & progres tersimpan otomatis di perangkat ini. Unduh backup secara berkala agar aman saat berganti HP.
+                    </p>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                        <button onclick="exportDataJSON()" class="w-full py-2.5 px-3.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition">
+                            <i data-lucide="download" class="w-4 h-4"></i>
+                            <span>Download Backup (.JSON)</span>
+                        </button>
+
+                        <label class="cursor-pointer w-full py-2.5 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-2 transition">
+                            <i data-lucide="upload" class="w-4 h-4 text-sky-400"></i>
+                            <span>Restore File (.JSON)</span>
+                            <input type="file" accept=".json" class="hidden" onchange="importDataJSON(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Bagian B: File PWA & Deploy (GitHub Pages / HTTPS) -->
+                <div class="pt-4 border-t border-slate-800 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+                            <i data-lucide="package" class="w-4 h-4"></i>
+                            <span>2. File PWA & Deploy (GitHub Pages / HTTPS)</span>
+                        </h4>
+                        <span id="pwa-status-badge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Web Mode</span>
+                    </div>
+                    <p class="text-xs text-slate-400 leading-relaxed">
+                        Unduh file pendamping PWA di bawah ini dan letakkan sejajar dengan <code class="text-emerald-300 bg-slate-950 px-1.5 py-0.5 rounded">index.html</code> (serta <code class="text-amber-300 bg-slate-950 px-1.5 py-0.5 rounded">qris.png</code>) di repositori Anda agar aplikasi dapat diinstal penuh di Android & iOS:
+                    </p>
+
+                    <!-- Grid Tombol Download File PWA -->
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" onclick="downloadManifestFile()" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/40 text-slate-200 text-xs font-semibold flex items-center justify-between transition">
+                            <span class="flex items-center gap-1.5"><i data-lucide="file-json" class="w-3.5 h-3.5 text-sky-400"></i> manifest.json</span>
+                            <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
+                        </button>
+                        <button type="button" onclick="downloadServiceWorkerFile()" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/40 text-slate-200 text-xs font-semibold flex items-center justify-between transition">
+                            <span class="flex items-center gap-1.5"><i data-lucide="file-code" class="w-3.5 h-3.5 text-emerald-400"></i> sw.js</span>
+                            <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
+                        </button>
+                        <button type="button" onclick="downloadPwaIcon(192)" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/40 text-slate-200 text-xs font-semibold flex items-center justify-between transition">
+                            <span class="flex items-center gap-1.5"><i data-lucide="image" class="w-3.5 h-3.5 text-amber-400"></i> icon-192.png</span>
+                            <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
+                        </button>
+                        <button type="button" onclick="downloadPwaIcon(512)" class="py-2.5 px-3 rounded-xl bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/40 text-slate-200 text-xs font-semibold flex items-center justify-between transition">
+                            <span class="flex items-center gap-1.5"><i data-lucide="image" class="w-3.5 h-3.5 text-amber-400"></i> icon-512.png</span>
+                            <i data-lucide="download" class="w-3.5 h-3.5 text-slate-500"></i>
+                        </button>
+                    </div>
+
+                    <button type="button" onclick="downloadAllPwaBundle()" class="w-full py-2.5 px-4 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 font-bold text-xs flex items-center justify-center gap-2 transition">
+                        <i data-lucide="download-cloud" class="w-4 h-4"></i>
+                        <span>Download Semua File PWA Sekaligus (4 File)</span>
+                    </button>
+
+                    <!-- Panduan Instalasi Cepat Android & iOS -->
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 space-y-1.5 text-[11px] text-slate-400">
+                        <div class="font-bold text-slate-200 flex items-center gap-1.5">
+                            <i data-lucide="smartphone" class="w-3.5 h-3.5 text-emerald-400"></i>
+                            <span>Cara Install di HP Pengguna:</span>
+                        </div>
+                        <p><strong class="text-slate-300">Android (Chrome):</strong> Buka via HTTPS &rarr; klik tombol <span class="text-sky-300 font-semibold">Install App</span> atau menu titik tiga (<span class="text-white">⋮</span>) &rarr; <span class="text-white">Instal aplikasi</span>.</p>
+                        <p><strong class="text-slate-300">iPhone / iPad (Safari):</strong> Buka via HTTPS &rarr; ketuk ikon <span class="text-white">Share / Bagikan</span> &rarr; pilih <span class="text-white">Tambah ke Layar Utama</span>.</p>
+                    </div>
+                </div>
+
+                <!-- Reset Data Contoh -->
+                <div class="pt-3 border-t border-slate-800">
+                    <button onclick="confirmResetDemoData()" class="w-full py-2.5 px-4 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 font-semibold text-xs flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                        <span>Reset ke Data Contoh Awal</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 4: KONFIRMASI KUSTOM (PENGGANTI window.confirm)                 -->
+    <!-- ===================================================================== -->
+    <div id="modal-confirm" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl animate-modal">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-rose-500/15 text-rose-400 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h4 id="confirm-title" class="text-sm font-bold text-white">Konfirmasi Hapus</h4>
+                    <p id="confirm-message" class="text-xs text-slate-400 mt-0.5">Tindakan ini tidak dapat dibatalkan.</p>
+                </div>
+            </div>
+            <div class="flex gap-2.5 pt-2">
+                <button onclick="closeConfirmModal()" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition">
+                    Batal
+                </button>
+                <button id="confirm-yes-btn" class="flex-1 py-2.5 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-bold shadow-lg shadow-rose-500/20 transition">
+                    Ya, Lanjutkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 5: SUPPORT DEVELOPER (QRIS) SESUAI DOKUMENTASI                  -->
+    <!-- ===================================================================== -->
+    <div id="supportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+        <div id="supportModalCard" class="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-3xl p-5 space-y-4 shadow-2xl animate-modal relative overflow-hidden">
+            <!-- Dekorasi Cahaya Atas -->
+            <div class="absolute -top-16 left-1/2 -translate-x-1/2 w-48 h-32 bg-amber-500/15 blur-2xl pointer-events-none"></div>
+
+            <!-- Header Modal Support -->
+            <div class="flex items-center justify-between relative">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+                        <i class="fa-solid fa-gift text-base"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-extrabold text-white leading-tight">Dukung GymTrack Pro</h3>
+                        <p class="text-[11px] text-slate-400">Traktir kopi untuk pengembangan fitur</p>
+                    </div>
+                </div>
+                <button id="closeSupportTopBtn" type="button" aria-label="Tutup" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition">
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <!-- Bingkai Pemindai QRIS -->
+            <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center space-y-3">
+                <div class="flex items-center justify-between w-full text-[11px] font-bold tracking-wider uppercase text-slate-400 px-1">
+                    <span class="text-emerald-400 flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> QRIS Nasional
+                    </span>
+                    <span>Scan Semua E-Wallet</span>
+                </div>
+
+                <!-- Container Gambar QRIS dengan Sudut Scanner -->
+                <div id="qrisFrameContainer" class="relative w-56 h-56 rounded-2xl bg-white p-2.5 shadow-inner flex items-center justify-center overflow-hidden">
+                    <!-- Sudut Bingkai Scanner -->
+                    <span class="absolute top-1.5 left-1.5 w-4 h-4 border-t-2 border-l-2 border-emerald-500 rounded-tl-md pointer-events-none"></span>
+                    <span class="absolute top-1.5 right-1.5 w-4 h-4 border-t-2 border-r-2 border-emerald-500 rounded-tr-md pointer-events-none"></span>
+                    <span class="absolute bottom-1.5 left-1.5 w-4 h-4 border-b-2 border-l-2 border-emerald-500 rounded-bl-md pointer-events-none"></span>
+                    <span class="absolute bottom-1.5 right-1.5 w-4 h-4 border-b-2 border-r-2 border-emerald-500 rounded-br-md pointer-events-none"></span>
+                    <!-- Garis Animasi Scanner -->
+                    <div id="qrisScannerBeam" class="qris-scan-line absolute left-3 right-3 h-0.5 bg-gradient-to-r from-transparent via-emerald-500 to-transparent pointer-events-none"></div>
+
+                    <img id="qrisImage" src="./qris.png" alt="QRIS Support GymTrack Pro" class="w-full h-full object-contain rounded-lg">
+                </div>
+
+                <!-- Pesan Fallback Jika qris.png / qris.jpg Tidak Ditemukan -->
+                <div id="qrisFallbackNotice" class="hidden w-full bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-center space-y-2">
+                    <div class="text-xs font-bold text-amber-300 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-circle-info"></i>
+                        <span>Gambar QRIS Belum Tersedia</span>
+                    </div>
+                    <p class="text-[11px] text-slate-300 leading-relaxed">
+                        Simpan gambar QRIS sejajar dengan <code class="text-emerald-300 bg-slate-900 px-1 py-0.5 rounded">index.html</code> bernama <code class="text-amber-300 bg-slate-900 px-1 py-0.5 rounded">qris.png</code> atau <code class="text-amber-300 bg-slate-900 px-1 py-0.5 rounded">qris.jpg</code>.
+                    </p>
+                    <!-- Opsi Pratinjau QRIS Lokal Sementara -->
+                    <label class="cursor-pointer inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold border border-slate-700 transition">
+                        <i class="fa-solid fa-image text-emerald-400"></i>
+                        <span>Uji Pratinjau Gambar QRIS Lokal</span>
+                        <input type="file" accept="image/*" class="hidden" onchange="previewLocalQris(event)">
+                    </label>
+                </div>
+
+                <!-- Badge Dukungan E-Wallet & M-Banking -->
+                <div class="w-full pt-1 text-center space-y-1.5">
+                    <p class="text-[11px] text-slate-400">Mendukung pembayaran melalui:</p>
+                    <div class="flex flex-wrap items-center justify-center gap-1.5 text-[10px] font-bold">
+                        <span class="px-2 py-0.5 rounded-md bg-slate-800 text-sky-300 border border-slate-700">GoPay</span>
+                        <span class="px-2 py-0.5 rounded-md bg-slate-800 text-purple-300 border border-slate-700">OVO</span>
+                        <span class="px-2 py-0.5 rounded-md bg-slate-800 text-blue-300 border border-slate-700">DANA</span>
+                        <span class="px-2 py-0.5 rounded-md bg-slate-800 text-orange-300 border border-slate-700">ShopeePay</span>
+                        <span class="px-2 py-0.5 rounded-md bg-slate-800 text-emerald-300 border border-slate-700">BCA / Mandiri / BRI</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tombol Tutup Bawah -->
+            <button id="closeSupportModalBtn" type="button" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-emerald-500/20 transition active:scale-[0.99]">
+                Terima Kasih
+            </button>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 6: PANDUAN INSTALASI PWA (ANDROID & IOS)                        -->
+    <!-- ===================================================================== -->
+    <div id="modal-pwa-guide" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/85 backdrop-blur-sm p-4">
+        <div class="bg-slate-900 border border-slate-800 w-full max-w-md rounded-3xl p-5 space-y-4 shadow-2xl animate-modal">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-base font-bold text-white flex items-center gap-2">
+                    <i data-lucide="smartphone" class="w-5 h-5 text-sky-400"></i>
+                    <span>Instal GymTrack Pro di HP</span>
+                </h3>
+                <button onclick="closePwaGuideModal()" class="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs text-slate-300">
+                <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
+                    <div class="font-bold text-emerald-400 flex items-center gap-1.5">
+                        <i class="fa-brands fa-android text-sm"></i>
+                        <span>Android (Google Chrome)</span>
+                    </div>
+                    <ol class="list-decimal list-inside space-y-1 text-slate-400">
+                        <li>Pastikan halaman dibuka melalui <strong class="text-slate-200">HTTPS</strong> (misal GitHub Pages).</li>
+                        <li>Ketuk ikon menu titik tiga (<strong class="text-white">⋮</strong>) di pojok kanan atas browser.</li>
+                        <li>Pilih <strong class="text-white">Instal aplikasi</strong> atau <strong class="text-white">Tambahkan ke Layar utama</strong>.</li>
+                    </ol>
+                </div>
+
+                <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 space-y-1.5">
+                    <div class="font-bold text-sky-400 flex items-center gap-1.5">
+                        <i class="fa-brands fa-apple text-sm"></i>
+                        <span>iPhone / iPad (Safari)</span>
+                    </div>
+                    <ol class="list-decimal list-inside space-y-1 text-slate-400">
+                        <li>Buka aplikasi ini melalui browser <strong class="text-slate-200">Safari</strong>.</li>
+                        <li>Ketuk ikon <strong class="text-white">Share / Bagikan</strong> (kotak dengan panah ke atas).</li>
+                        <li>Gulir ke bawah lalu pilih <strong class="text-white">Tambah ke Layar Utama (Add to Home Screen)</strong>.</li>
+                    </ol>
+                </div>
+            </div>
+
+            <div class="flex gap-2.5 pt-1">
+                <button type="button" onclick="closePwaGuideModal(); openDataModal();" class="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold transition">
+                    Unduh File PWA
+                </button>
+                <button type="button" onclick="closePwaGuideModal()" class="flex-1 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition">
+                    Mengerti
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT LOGIC                                                      -->
+    <!-- ===================================================================== -->
+    <script>
+        // --- KONSTANTA & STATE APLIKASI ---
+        const STORAGE_KEY = 'gymtrack_pro_data_v1';
+        const CATEGORIES = ['Semua', 'Dada', 'Punggung', 'Kaki', 'Bahu', 'Lengan', 'Core', 'Full Body'];
+
+        let appState = {
+            equipments: [],
+            filterCategory: 'Semua',
+            filterLoadType: 'all', // 'all' | 'single' | 'double'
+            searchQuery: '',
+            activeEquipmentId: null,
+            tempImageBase64: ''
+        };
+
+        let progressChartInstance = null;
+        let confirmCallback = null;
+        let deferredInstallPrompt = null;
+
+        // --- DATA CONTOH AWAL (Dapat diedit atau dihapus pengguna) ---
+        function getDefaultSeedData() {
+            const today = new Date();
+            const fmtDate = (daysAgo) => {
+                const d = new Date(today);
+                d.setDate(d.getDate() - daysAgo);
+                return d.toISOString().split('T')[0];
+            };
+
+            return [
+                {
+                    id: 'eq-demo-1',
+                    name: 'Lat Pulldown (Wide Grip)',
+                    category: 'Punggung',
+                    loadType: 'single', // 1 Beban
+                    unit: 'kg',
+                    image: 'https://images.unsplash.com/photo-1534438327276-14e5300c3a48?auto=format&fit=crop&w=600&q=75',
+                    notes: 'Bantalan paha kunci rapat, tarik ke dada atas.',
+                    logs: [
+                        { id: 'log-1', date: fmtDate(21), weight: 35, sets: 3, reps: 12, note: 'Pemanasan awal' },
+                        { id: 'log-2', date: fmtDate(14), weight: 40, sets: 4, reps: 10, note: 'Kontrol negatif' },
+                        { id: 'log-3', date: fmtDate(7), weight: 42.5, sets: 4, reps: 10, note: 'Lumayan berat di rep akhir' },
+                        { id: 'log-4', date: fmtDate(1), weight: 45, sets: 4, reps: 9, note: 'Rekor baru!' }
+                    ]
+                },
+                {
+                    id: 'eq-demo-2',
+                    name: 'Incline Dumbbell Bench Press',
+                    category: 'Dada',
+                    loadType: 'double', // 2 Beban (Kiri & Kanan)
+                    unit: 'kg',
+                    image: 'https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?auto=format&fit=crop&w=600&q=75',
+                    notes: 'Sudut bangku 30 derajat (posisi lubang ke-2).',
+                    logs: [
+                        { id: 'log-21', date: fmtDate(18), weight: 12, sets: 3, reps: 12, note: 'Fokus form' },
+                        { id: 'log-22', date: fmtDate(10), weight: 14, sets: 4, reps: 10, note: 'Stabil' },
+                        { id: 'log-23', date: fmtDate(2), weight: 16, sets: 4, reps: 8, note: 'Naik beban per tangan!' }
+                    ]
+                },
+                {
+                    id: 'eq-demo-3',
+                    name: '45° Leg Press Machine',
+                    category: 'Kaki',
+                    loadType: 'double', // 2 Beban (Plat kiri & kanan)
+                    unit: 'kg',
+                    image: 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?auto=format&fit=crop&w=600&q=75',
+                    notes: 'Input berat plat per sisi (kiri/kanan). Posisi kaki selebar bahu.',
+                    logs: [
+                        { id: 'log-31', date: fmtDate(15), weight: 40, sets: 3, reps: 12, note: '2 plat 20kg per sisi' },
+                        { id: 'log-32', date: fmtDate(5), weight: 50, sets: 4, reps: 10, note: '50kg kiri + 50kg kanan' }
+                    ]
+                }
+            ];
+        }
+
+        // --- INISIALISASI & PENYIMPANAN LOKAL ---
+        function initApp() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    appState.equipments = Array.isArray(parsed) ? parsed : getDefaultSeedData();
+                } else {
+                    appState.equipments = getDefaultSeedData();
+                    saveToStorage();
+                }
+            } catch (err) {
+                console.error('Gagal memuat LocalStorage:', err);
+                appState.equipments = getDefaultSeedData();
+            }
+
+            // Event listener pencarian
+            document.getElementById('search-input').addEventListener('input', (e) => {
+                appState.searchQuery = e.target.value.toLowerCase().trim();
+                renderEquipmentGrid();
+            });
+
+            renderCategoryFilters();
+            renderAll();
+            initPwaFeatures();
+            initSupportModalFeatures();
+        }
+
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.equipments));
+            } catch (e) {
+                showToast('Penyimpanan penuh! Coba gunakan gambar berukuran lebih kecil atau hapus alat lama.', 'error');
+            }
+        }
+
+        // --- RENDER UI UTAMA ---
+        function renderAll() {
+            updateStatsSummary();
+            renderEquipmentGrid();
+            lucide.createIcons();
+        }
+
+        function updateStatsSummary() {
+            const total = appState.equipments.length;
+            const single = appState.equipments.filter(e => e.loadType === 'single').length;
+            const double = appState.equipments.filter(e => e.loadType === 'double').length;
+
+            document.getElementById('stat-total-tools').textContent = total;
+            document.getElementById('stat-single-tools').textContent = single;
+            document.getElementById('stat-double-tools').textContent = double;
+        }
+
+        function renderCategoryFilters() {
+            const container = document.getElementById('category-filters');
+            container.innerHTML = CATEGORIES.map(cat => {
+                const isActive = appState.filterCategory === cat;
+                return `
+                    <button onclick="setCategoryFilter('${cat}')" 
+                        class="px-3.5 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition border ${
+                            isActive 
+                            ? 'bg-emerald-500 text-slate-950 border-emerald-500 shadow-sm shadow-emerald-500/20' 
+                            : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:border-slate-700'
+                        }">
+                        ${cat}
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function setCategoryFilter(category) {
+            appState.filterCategory = category;
+            renderCategoryFilters();
+            renderEquipmentGrid();
+        }
+
+        function setLoadTypeFilter(type) {
+            appState.filterLoadType = type;
+            
+            // Update tampilan tombol segment
+            const btnAll = document.getElementById('filter-type-all');
+            const btnSingle = document.getElementById('filter-type-single');
+            const btnDouble = document.getElementById('filter-type-double');
+
+            [btnAll, btnSingle, btnDouble].forEach(b => {
+                b.className = 'flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white flex items-center justify-center gap-1.5';
+            });
+
+            if (type === 'all') {
+                btnAll.className = 'flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-800 text-white shadow-sm';
+            } else if (type === 'single') {
+                btnSingle.className = 'flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/30 flex items-center justify-center gap-1.5';
+            } else if (type === 'double') {
+                btnDouble.className = 'flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center justify-center gap-1.5';
+            }
+
+            renderEquipmentGrid();
+        }
+
+        // --- KALKULASI LOG & RENDER KARTU ALAT ---
+        function getSortedLogs(logs) {
+            if (!Array.isArray(logs)) return [];
+            return [...logs].sort((a, b) => new Date(a.date) - new Date(b.date));
+        }
+
+        function renderEquipmentGrid() {
+            const grid = document.getElementById('equipment-grid');
+            
+            const filtered = appState.equipments.filter(eq => {
+                const matchCat = appState.filterCategory === 'Semua' || eq.category === appState.filterCategory;
+                const matchType = appState.filterLoadType === 'all' || eq.loadType === appState.filterLoadType;
+                const matchSearch = !appState.searchQuery || 
+                    eq.name.toLowerCase().includes(appState.searchQuery) || 
+                    eq.category.toLowerCase().includes(appState.searchQuery) ||
+                    (eq.notes && eq.notes.toLowerCase().includes(appState.searchQuery));
+                return matchCat && matchType && matchSearch;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full py-14 px-4 text-center bg-slate-900/50 border border-dashed border-slate-800 rounded-3xl flex flex-col items-center justify-center">
+                        <div class="w-14 h-14 rounded-2xl bg-slate-800/80 text-slate-400 flex items-center justify-center mb-3">
+                            <i data-lucide="dumbbell" class="w-7 h-7"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-white">Tidak ada alat ditemukan</h3>
+                        <p class="text-xs text-slate-400 max-w-xs mt-1 mb-4">Ubah kata kunci pencarian/filter atau tambahkan alat gym baru ke daftar Anda.</p>
+                        <button onclick="openEquipmentFormModal()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Tambah Alat Baru
+                        </button>
+                    </div>
+                `;
+                lucide.createIcons();
+                return;
+            }
+
+            grid.innerHTML = filtered.map(eq => {
+                const sortedLogs = getSortedLogs(eq.logs);
+                const latestLog = sortedLogs.length > 0 ? sortedLogs[sortedLogs.length - 1] : null;
+                const prevLog = sortedLogs.length > 1 ? sortedLogs[sortedLogs.length - 2] : null;
+
+                // Badge Tipe Beban (1 Beban vs 2 Beban)
+                const isDouble = eq.loadType === 'double';
+                const typeBadge = isDouble
+                    ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 backdrop-blur-md">
+                        <i data-lucide="dumbbell" class="w-3 h-3"></i> 2 Beban (2x)
+                       </span>`
+                    : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30 backdrop-blur-md">
+                        <i data-lucide="weight" class="w-3 h-3"></i> 1 Beban
+                       </span>`;
+
+                // Tampilan Berat & Tren Progres
+                let weightDisplayHtml = `<span class="text-sm font-semibold text-slate-500">Belum ada data beban</span>`;
+                let trendBadgeHtml = '';
+
+                if (latestLog) {
+                    const w = Number(latestLog.weight);
+                    if (isDouble) {
+                        const totalW = w * 2;
+                        weightDisplayHtml = `
+                            <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                                <span class="text-xl font-extrabold text-white">${w} <span class="text-xs font-semibold text-slate-400">${eq.unit}/sisi</span></span>
+                                <span class="text-xs font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/20">Total: ${totalW} ${eq.unit}</span>
+                            </div>
+                        `;
+                    } else {
+                        weightDisplayHtml = `
+                            <div class="flex items-baseline gap-1.5">
+                                <span class="text-xl font-extrabold text-white">${w} <span class="text-xs font-semibold text-slate-400">${eq.unit}</span></span>
+                            </div>
+                        `;
+                    }
+
+                    // Hitung selisih dari sesi sebelumnya
+                    if (prevLog) {
+                        const diff = +(w - Number(prevLog.weight)).toFixed(2);
+                        if (diff > 0) {
+                            trendBadgeHtml = `<span class="inline-flex items-center gap-0.5 text-[11px] font-bold text-emerald-400 bg-emerald-500/15 px-2 py-0.5 rounded-md">
+                                <i data-lucide="arrow-up-right" class="w-3 h-3"></i> +${diff} ${eq.unit}
+                            </span>`;
+                        } else if (diff < 0) {
+                            trendBadgeHtml = `<span class="inline-flex items-center gap-0.5 text-[11px] font-bold text-rose-400 bg-rose-500/15 px-2 py-0.5 rounded-md">
+                                <i data-lucide="arrow-down-right" class="w-3 h-3"></i> ${diff} ${eq.unit}
+                            </span>`;
+                        } else {
+                            trendBadgeHtml = `<span class="inline-flex items-center gap-0.5 text-[11px] font-medium text-slate-400 bg-slate-800 px-2 py-0.5 rounded-md">
+                                = Tetap
+                            </span>`;
+                        }
+                    } else {
+                        trendBadgeHtml = `<span class="text-[11px] text-slate-500">Sesi pertama</span>`;
+                    }
+                }
+
+                // Gambar Alat atau Fallback Icon
+                const imageSection = eq.image
+                    ? `<img src="${eq.image}" alt="${escapeHtml(eq.name)}" onerror="this.onerror=null; this.parentElement.innerHTML='<div class=\\'w-full h-full flex flex-col items-center justify-center bg-slate-800/80 text-slate-500\\'><i data-lucide=\\'dumbbell\\' class=\\'w-9 h-9 opacity-40\\'></i></div>'; lucide.createIcons();" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">`
+                    : `<div class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-slate-900 text-slate-600">
+                        <i data-lucide="dumbbell" class="w-10 h-10 opacity-40"></i>
+                       </div>`;
+
+                const lastDateStr = latestLog ? formatDisplayDate(latestLog.date) : 'Belum tercatat';
+
+                return `
+                    <article onclick="openDetailModal('${eq.id}')" class="group cursor-pointer bg-slate-900 border border-slate-800/90 hover:border-emerald-500/50 rounded-3xl overflow-hidden flex flex-col justify-between transition duration-200 shadow-lg shadow-black/20 hover:shadow-emerald-950/20">
+                        <div>
+                            <!-- Area Foto Alat -->
+                            <div class="relative h-40 w-full bg-slate-950 overflow-hidden">
+                                ${imageSection}
+                                <div class="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/20 to-transparent"></div>
+                                
+                                <!-- Top Badges -->
+                                <div class="absolute top-3 left-3 right-3 flex items-center justify-between gap-2">
+                                    <span class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-950/80 text-slate-200 border border-slate-800/80 backdrop-blur-md">
+                                        ${escapeHtml(eq.category)}
+                                    </span>
+                                    ${typeBadge}
+                                </div>
+
+                                <!-- Tanggal Update Terakhir di pojok bawah foto -->
+                                <div class="absolute bottom-2.5 left-3.5 right-3.5 flex items-center justify-between">
+                                    <span class="text-[11px] text-slate-300/90 font-medium flex items-center gap-1">
+                                        <i data-lucide="calendar" class="w-3 h-3 text-slate-400"></i> ${lastDateStr}
+                                    </span>
+                                    ${trendBadgeHtml}
+                                </div>
+                            </div>
+
+                            <!-- Info Alat -->
+                            <div class="p-4 pb-3 space-y-2">
+                                <h3 class="text-base font-bold text-white group-hover:text-emerald-400 transition line-clamp-1">${escapeHtml(eq.name)}</h3>
+                                
+                                <div class="pt-0.5">
+                                    <div class="text-[10px] uppercase tracking-wider font-semibold text-slate-500 mb-0.5">Beban Terakhir</div>
+                                    ${weightDisplayHtml}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer Kartu: Tombol Cepat Update Progres -->
+                        <div class="px-4 pb-4 pt-1">
+                            <button type="button" onclick="event.stopPropagation(); openDetailModal('${eq.id}', true)" 
+                                class="w-full py-2.5 px-3 rounded-xl bg-slate-800/90 hover:bg-emerald-500 text-slate-200 hover:text-slate-950 font-bold text-xs transition flex items-center justify-center gap-1.5 border border-slate-700/80 hover:border-emerald-400">
+                                <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                                <span>Update Progres</span>
+                            </button>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        // --- MODAL 1: TAMBAH & EDIT ALAT ---
+        function openEquipmentFormModal(equipmentId = null) {
+            const modal = document.getElementById('modal-equipment-form');
+            const form = document.getElementById('equipment-form');
+            form.reset();
+            appState.tempImageBase64 = '';
+            clearFormImage();
+
+            if (equipmentId) {
+                const eq = appState.equipments.find(item => item.id === equipmentId);
+                if (!eq) return;
+
+                document.getElementById('form-modal-title').innerHTML = `<i data-lucide="pencil" class="w-5 h-5 text-emerald-400"></i><span>Edit Alat Gym</span>`;
+                document.getElementById('eq-id').value = eq.id;
+                document.getElementById('eq-name').value = eq.name;
+                document.getElementById('eq-category').value = eq.category;
+                document.getElementById('eq-unit').value = eq.unit || 'kg';
+                document.getElementById('eq-notes').value = eq.notes || '';
+
+                const radio = document.querySelector(`input[name="eq-load-type"][value="${eq.loadType}"]`);
+                if (radio) radio.checked = true;
+
+                if (eq.image) {
+                    appState.tempImageBase64 = eq.image;
+                    showImagePreview(eq.image);
+                    if (eq.image.startsWith('http')) {
+                        document.getElementById('eq-image-url').value = eq.image;
+                    }
+                }
+            } else {
+                document.getElementById('form-modal-title').innerHTML = `<i data-lucide="plus-circle" class="w-5 h-5 text-emerald-400"></i><span>Tambah Alat Baru</span>`;
+                document.getElementById('eq-id').value = '';
+            }
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeEquipmentFormModal() {
+            const modal = document.getElementById('modal-equipment-form');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // Kompresi gambar di sisi klien menggunakan Canvas agar ringan di LocalStorage
+        function handleImageUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const MAX_WIDTH = 640;
+                    const MAX_HEIGHT = 480;
+                    let width = img.width;
+                    let height = img.height;
+
+                    if (width > height) {
+                        if (width > MAX_WIDTH) {
+                            height *= MAX_WIDTH / width;
+                            width = MAX_WIDTH;
+                        }
+                    } else {
+                        if (height > MAX_HEIGHT) {
+                            width *= MAX_HEIGHT / height;
+                            height = MAX_HEIGHT;
+                        }
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.72);
+                    appState.tempImageBase64 = compressedDataUrl;
+                    document.getElementById('eq-image-url').value = '';
+                    showImagePreview(compressedDataUrl);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function handleImageUrlInput(url) {
+            const trimmed = url.trim();
+            if (trimmed) {
+                appState.tempImageBase64 = trimmed;
+                showImagePreview(trimmed);
+            } else {
+                clearFormImage();
+            }
+        }
+
+        function showImagePreview(src) {
+            const wrapper = document.getElementById('image-preview-wrapper');
+            const img = document.getElementById('eq-image-preview');
+            const btnClear = document.getElementById('btn-clear-image');
+            img.src = src;
+            wrapper.classList.remove('hidden');
+            btnClear.classList.remove('hidden');
+        }
+
+        function clearFormImage() {
+            appState.tempImageBase64 = '';
+            document.getElementById('eq-image-file').value = '';
+            document.getElementById('eq-image-url').value = '';
+            document.getElementById('image-preview-wrapper').classList.add('hidden');
+            document.getElementById('btn-clear-image').classList.add('hidden');
+        }
+
+        function handleSaveEquipment(event) {
+            event.preventDefault();
+            const id = document.getElementById('eq-id').value;
+            const name = document.getElementById('eq-name').value.trim();
+            const category = document.getElementById('eq-category').value;
+            const unit = document.getElementById('eq-unit').value;
+            const loadType = document.querySelector('input[name="eq-load-type"]:checked').value;
+            const notes = document.getElementById('eq-notes').value.trim();
+            const image = appState.tempImageBase64;
+
+            if (!name) return;
+
+            if (id) {
+                // Edit alat yang ada
+                const idx = appState.equipments.findIndex(e => e.id === id);
+                if (idx !== -1) {
+                    appState.equipments[idx] = {
+                        ...appState.equipments[idx],
+                        name, category, unit, loadType, notes, image
+                    };
+                    showToast('Data alat berhasil diperbarui!');
+                }
+            } else {
+                // Tambah alat baru
+                const newEq = {
+                    id: 'eq-' + Date.now(),
+                    name,
+                    category,
+                    loadType,
+                    unit,
+                    image,
+                    notes,
+                    logs: []
+                };
+                appState.equipments.unshift(newEq);
+                showToast('Alat baru berhasil ditambahkan!');
+            }
+
+            saveToStorage();
+            closeEquipmentFormModal();
+            renderAll();
+
+            // Jika sedang membuka modal detail alat tersebut, refresh juga
+            if (appState.activeEquipmentId === id) {
+                renderDetailContent(id);
+            }
+        }
+
+        // --- MODAL 2: DETAIL ALAT, UPDATE PROGRES & GRAFIK ---
+        function openDetailModal(equipmentId, focusInput = false) {
+            appState.activeEquipmentId = equipmentId;
+            const modal = document.getElementById('modal-detail');
+            
+            renderDetailContent(equipmentId);
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+
+            if (focusInput) {
+                setTimeout(() => {
+                    const input = document.getElementById('log-weight');
+                    input.focus();
+                    input.select();
+                }, 150);
+            }
+        }
+
+        function closeDetailModal() {
+            appState.activeEquipmentId = null;
+            const modal = document.getElementById('modal-detail');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function editCurrentEquipment() {
+            if (!appState.activeEquipmentId) return;
+            openEquipmentFormModal(appState.activeEquipmentId);
+        }
+
+        function requestDeleteCurrentEquipment() {
+            if (!appState.activeEquipmentId) return;
+            const eq = appState.equipments.find(e => e.id === appState.activeEquipmentId);
+            if (!eq) return;
+
+            openConfirmModal(
+                `Hapus "${eq.name}"?`,
+                'Semua riwayat progres latihan pada alat ini juga akan dihapus permanen.',
+                () => {
+                    appState.equipments = appState.equipments.filter(e => e.id !== eq.id);
+                    saveToStorage();
+                    closeDetailModal();
+                    renderAll();
+                    showToast('Alat telah dihapus.', 'info');
+                }
+            );
+        }
+
+        function renderDetailContent(equipmentId) {
+            const eq = appState.equipments.find(e => e.id === equipmentId);
+            if (!eq) return;
+
+            const isDouble = eq.loadType === 'double';
+            const sortedLogs = getSortedLogs(eq.logs);
+            const latestLog = sortedLogs.length > 0 ? sortedLogs[sortedLogs.length - 1] : null;
+
+            // Header Title & Badge Tipe Beban
+            document.getElementById('detail-title').textContent = eq.name;
+            const badgeEl = document.getElementById('detail-badge-type');
+            if (isDouble) {
+                badgeEl.className = 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                badgeEl.textContent = '2 Beban (2x)';
+            } else {
+                badgeEl.className = 'shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/30';
+                badgeEl.textContent = '1 Beban';
+            }
+
+            // Foto Alat di Detail
+            const imgBox = document.getElementById('detail-image-box');
+            if (eq.image) {
+                imgBox.innerHTML = `<img src="${eq.image}" alt="${escapeHtml(eq.name)}" class="w-full h-full object-cover">`;
+            } else {
+                imgBox.innerHTML = `<i data-lucide="dumbbell" class="w-10 h-10 text-slate-600"></i>`;
+            }
+
+            // Kategori & Catatan
+            document.getElementById('detail-category').textContent = eq.category;
+            document.getElementById('detail-notes').textContent = eq.notes ? `"${eq.notes}"` : 'Tidak ada catatan setting alat.';
+
+            // Hitung Personal Record (PR) & Beban Terakhir
+            if (latestLog) {
+                const maxWeight = Math.max(...sortedLogs.map(l => Number(l.weight)));
+                const prText = isDouble ? `PR: ${maxWeight} ${eq.unit}/sisi (${maxWeight * 2} ${eq.unit})` : `PR: ${maxWeight} ${eq.unit}`;
+                document.getElementById('detail-pr-badge').textContent = prText;
+
+                const lastW = Number(latestLog.weight);
+                document.getElementById('detail-last-weight').textContent = isDouble ? `${lastW} ${eq.unit} / sisi` : `${lastW} ${eq.unit}`;
+                document.getElementById('detail-total-calc').innerHTML = isDouble
+                    ? `<div class="text-[11px] text-slate-400">Total Beban</div><div class="text-base font-extrabold text-amber-400">${lastW * 2} ${eq.unit}</div>`
+                    : `<div class="text-[11px] text-slate-400">Terakhir</div><div class="text-xs font-semibold text-slate-300">${formatDisplayDate(latestLog.date)}</div>`;
+            } else {
+                document.getElementById('detail-pr-badge').textContent = 'PR: Belum ada';
+                document.getElementById('detail-last-weight').textContent = '-';
+                document.getElementById('detail-total-calc').innerHTML = '';
+            }
+
+            // Setup Form Input Log Baru
+            document.getElementById('log-date').value = new Date().toISOString().split('T')[0];
+            document.getElementById('log-unit-label').textContent = eq.unit;
+            document.getElementById('log-sets').value = latestLog && latestLog.sets ? latestLog.sets : '';
+            document.getElementById('log-reps').value = latestLog && latestLog.reps ? latestLog.reps : '';
+            document.getElementById('log-note').value = '';
+
+            const weightInput = document.getElementById('log-weight');
+            weightInput.value = latestLog ? latestLog.weight : '';
+
+            const weightLabel = document.getElementById('log-weight-label');
+            const liveTotalPreview = document.getElementById('log-live-total-preview');
+
+            if (isDouble) {
+                weightLabel.innerHTML = `Berat Per Sisi / Tangan (<span class="text-amber-400">${eq.unit}</span>)`;
+                liveTotalPreview.classList.remove('hidden');
+            } else {
+                weightLabel.innerHTML = `Berat Total (<span class="text-sky-400">${eq.unit}</span>)`;
+                liveTotalPreview.classList.add('hidden');
+            }
+
+            updateLiveTotalPreview();
+            renderProgressChart(eq, sortedLogs);
+            renderHistoryList(eq, sortedLogs);
+            lucide.createIcons();
+        }
+
+        function updateLiveTotalPreview() {
+            const eq = appState.equipments.find(e => e.id === appState.activeEquipmentId);
+            if (!eq || eq.loadType !== 'double') return;
+
+            const val = parseFloat(document.getElementById('log-weight').value) || 0;
+            const total = +(val * 2).toFixed(2);
+            document.getElementById('log-live-total-preview').textContent = `Total 2 Sisi: ${total} ${eq.unit}`;
+        }
+
+        function incrementWeight(delta) {
+            const input = document.getElementById('log-weight');
+            const current = parseFloat(input.value) || 0;
+            const nextVal = Math.max(0, +(current + delta).toFixed(2));
+            input.value = nextVal;
+            updateLiveTotalPreview();
+        }
+
+        function handleAddProgressLog(event) {
+            event.preventDefault();
+            const eq = appState.equipments.find(e => e.id === appState.activeEquipmentId);
+            if (!eq) return;
+
+            const date = document.getElementById('log-date').value;
+            const weight = parseFloat(document.getElementById('log-weight').value);
+            const sets = parseInt(document.getElementById('log-sets').value) || null;
+            const reps = parseInt(document.getElementById('log-reps').value) || null;
+            const note = document.getElementById('log-note').value.trim();
+
+            if (isNaN(weight) || weight < 0) {
+                showToast('Masukkan angka berat beban yang valid.', 'error');
+                return;
+            }
+
+            const newLog = {
+                id: 'log-' + Date.now(),
+                date,
+                weight,
+                sets,
+                reps,
+                note
+            };
+
+            if (!Array.isArray(eq.logs)) eq.logs = [];
+            eq.logs.push(newLog);
+
+            saveToStorage();
+            renderAll();
+            renderDetailContent(eq.id);
+            showToast('Progres latihan berhasil dicatat!');
+        }
+
+        function deleteProgressLog(logId) {
+            const eq = appState.equipments.find(e => e.id === appState.activeEquipmentId);
+            if (!eq) return;
+
+            openConfirmModal(
+                'Hapus Catatan Sesi Ini?',
+                'Data sesi latihan yang dipilih akan dihapus dari riwayat.',
+                () => {
+                    eq.logs = eq.logs.filter(l => l.id !== logId);
+                    saveToStorage();
+                    renderAll();
+                    renderDetailContent(eq.id);
+                    showToast('Catatan sesi dihapus.', 'info');
+                }
+            );
+        }
+
+        // --- RENDER GRAFIK CHART.JS ---
+        function renderProgressChart(eq, sortedLogs) {
+            const canvas = document.getElementById('progress-chart');
+            const emptyState = document.getElementById('chart-empty-state');
+            const subtitle = document.getElementById('chart-subtitle');
+
+            if (progressChartInstance) {
+                progressChartInstance.destroy();
+                progressChartInstance = null;
+            }
+
+            if (sortedLogs.length === 0) {
+                emptyState.classList.remove('hidden');
+                subtitle.textContent = '';
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            const isDouble = eq.loadType === 'double';
+            subtitle.textContent = isDouble ? `Grafik beban per sisi (${eq.unit})` : `Grafik beban (${eq.unit})`;
+
+            const labels = sortedLogs.map(l => formatShortDate(l.date));
+            const dataPoints = sortedLogs.map(l => Number(l.weight));
+            const accentColor = isDouble ? '#f59e0b' : '#10b981'; // Amber untuk 2 beban, Emerald untuk 1 beban
+
+            const ctx = canvas.getContext('2d');
+            progressChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: isDouble ? `Berat/Sisi (${eq.unit})` : `Berat (${eq.unit})`,
+                        data: dataPoints,
+                        borderColor: accentColor,
+                        backgroundColor: isDouble ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+                        borderWidth: 3,
+                        pointBackgroundColor: '#0f172a',
+                        pointBorderColor: accentColor,
+                        pointBorderWidth: 2.5,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6,
+                        fill: true,
+                        tension: 0.3
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleColor: '#94a3b8',
+                            bodyColor: '#f8fafc',
+                            borderColor: '#334155',
+                            borderWidth: 1,
+                            padding: 10,
+                            displayColors: false,
+                            callbacks: {
+                                label: function(context) {
+                                    const val = context.parsed.y;
+                                    if (isDouble) {
+                                        return `${val} ${eq.unit}/sisi (Total: ${val * 2} ${eq.unit})`;
+                                    }
+                                    return `${val} ${eq.unit}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: 'rgba(51, 65, 85, 0.3)', drawBorder: false },
+                            ticks: { color: '#64748b', font: { size: 10 } }
+                        },
+                        y: {
+                            grid: { color: 'rgba(51, 65, 85, 0.3)', drawBorder: false },
+                            ticks: { color: '#64748b', font: { size: 10 } }
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- RENDER DAFTAR RIWAYAT SESI ---
+        function renderHistoryList(eq, sortedLogs) {
+            const listEl = document.getElementById('history-list');
+            const countEl = document.getElementById('history-count');
+            const reversed = [...sortedLogs].reverse(); // Terbaru di atas
+            const isDouble = eq.loadType === 'double';
+
+            countEl.textContent = `${reversed.length} sesi`;
+
+            if (reversed.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-500 text-center py-4 bg-slate-950/40 rounded-xl border border-slate-800/60">Belum ada riwayat latihan tercatat.</p>`;
+                return;
+            }
+
+            listEl.innerHTML = reversed.map((log, index) => {
+                const w = Number(log.weight);
+                const weightText = isDouble
+                    ? `<span class="font-extrabold text-white">${w} ${eq.unit}/sisi</span> <span class="text-xs text-amber-400 font-semibold">(Total ${w * 2} ${eq.unit})</span>`
+                    : `<span class="font-extrabold text-white">${w} ${eq.unit}</span>`;
+
+                const setRepBadges = [];
+                if (log.sets) setRepBadges.push(`${log.sets} Set`);
+                if (log.reps) setRepBadges.push(`${log.reps} Reps`);
+
+                return `
+                    <div class="flex items-center justify-between gap-3 bg-slate-950/70 border border-slate-800/80 rounded-xl px-3.5 py-2.5">
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                ${weightText}
+                                ${index === 0 ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">Terbaru</span>' : ''}
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 text-[11px] text-slate-400 mt-0.5">
+                                <span>${formatDisplayDate(log.date)}</span>
+                                ${setRepBadges.length > 0 ? `<span>• ${setRepBadges.join(' × ')}</span>` : ''}
+                                ${log.note ? `<span class="text-slate-500 italic truncate max-w-[180px]">• "${escapeHtml(log.note)}"</span>` : ''}
+                            </div>
+                        </div>
+                        <button onclick="deleteProgressLog('${log.id}')" title="Hapus Sesi" class="p-2 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition shrink-0">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // --- BACKUP & RESTORE JSON ---
+        function openDataModal() {
+            const modal = document.getElementById('modal-data');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeDataModal() {
+            const modal = document.getElementById('modal-data');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function exportDataJSON() {
+            const dataStr = JSON.stringify(appState.equipments, null, 2);
+            const blob = new Blob([dataStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            
+            const a = document.createElement('a');
+            const dateStr = new Date().toISOString().split('T')[0];
+            a.href = url;
+            a.download = `GymTrack_Backup_${dateStr}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+
+            showToast('File backup berhasil diunduh!');
+        }
+
+        function importDataJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (!Array.isArray(imported)) {
+                        throw new Error('Format file tidak valid');
+                    }
+                    appState.equipments = imported;
+                    saveToStorage();
+                    renderAll();
+                    closeDataModal();
+                    showToast(`Berhasil memulihkan ${imported.length} data alat!`);
+                } catch (err) {
+                    showToast('File JSON tidak valid atau rusak.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function confirmResetDemoData() {
+            closeDataModal();
+            openConfirmModal(
+                'Reset ke Data Contoh?',
+                'Data alat Anda saat ini akan diganti dengan 3 contoh alat bawaan.',
+                () => {
+                    appState.equipments = getDefaultSeedData();
+                    saveToStorage();
+                    renderAll();
+                    showToast('Data telah direset ke contoh awal.', 'info');
+                }
+            );
+        }
+
+        // --- MODAL KONFIRMASI & TOAST NOTIFICATION ---
+        function openConfirmModal(title, message, onYesCallback) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-message').textContent = message;
+            confirmCallback = onYesCallback;
+
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.onclick = () => {
+                if (confirmCallback) confirmCallback();
+                closeConfirmModal();
+            };
+
+            const modal = document.getElementById('modal-confirm');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('modal-confirm');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-slate-900 border-emerald-500/50 text-emerald-300',
+                error: 'bg-slate-900 border-rose-500/50 text-rose-300',
+                info: 'bg-slate-900 border-sky-500/50 text-sky-300'
+            };
+
+            const iconName = type === 'error' ? 'alert-circle' : (type === 'info' ? 'info' : 'check-circle-2');
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-xl text-xs font-semibold animate-modal ${colors[type] || colors.success}`;
+            toast.innerHTML = `<i data-lucide="${iconName}" class="w-4 h-4 shrink-0"></i><span>${escapeHtml(message)}</span>`;
+            
+            container.appendChild(toast);
+            lucide.createIcons();
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-8px)';
+                toast.style.transition = 'all 0.2s ease';
+                setTimeout(() => toast.remove(), 200);
+            }, 3000);
+        }
+
+        // --- HELPER FUNCTIONS ---
+        function formatDisplayDate(dateStr) {
+            if (!dateStr) return '-';
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+            return `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1]} ${parts[0]}`;
+        }
+
+        function formatShortDate(dateStr) {
+            if (!dateStr) return '';
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            const parts = dateStr.split('-');
+            if (parts.length !== 3) return dateStr;
+            return `${parseInt(parts[2], 10)} ${months[parseInt(parts[1], 10) - 1]}`;
+        }
+
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // =====================================================================
+        // BAGIAN 1: PWA (SERVICE WORKER, INSTALL PROMPT & GENERATOR FILE DEPLOY)
+        // =====================================================================
+        function getPwaManifestObject(icon192Src = 'icon-192.png', icon512Src = 'icon-512.png') {
+            return {
+                name: 'GymTrack Pro — Pelacak Progres & Beban Gym',
+                short_name: 'GymTrack Pro',
+                description: 'Aplikasi pelacak progres beban gym harian dengan pembeda 1 beban dan 2 beban serta grafik perkembangan.',
+                start_url: './index.html',
+                scope: './',
+                display: 'standalone',
+                orientation: 'portrait',
+                background_color: '#090d16',
+                theme_color: '#0f172a',
+                icons: [
+                    {
+                        src: icon192Src,
+                        sizes: '192x192',
+                        type: 'image/png',
+                        purpose: 'any'
+                    },
+                    {
+                        src: icon512Src,
+                        sizes: '512x512',
+                        type: 'image/png',
+                        purpose: 'any'
+                    }
+                ]
+            };
+        }
+
+        function getServiceWorkerCodeString() {
+            return `const CACHE_NAME = 'gymtrack-pro-v1';
+const CORE_ASSETS = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png'
+];
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(CORE_ASSETS))
+      .catch(() => {})
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET') return;
+
+  event.respondWith(
+    fetch(event.request)
+      .then((networkResponse) => {
+        if (networkResponse && (networkResponse.status === 200 || networkResponse.type === 'opaque')) {
+          const clone = networkResponse.clone();
+          caches.open(CACHE_NAME)
+            .then((cache) => cache.put(event.request, clone))
+            .catch(() => {});
+        }
+        return networkResponse;
+      })
+      .catch(() => caches.match(event.request).then((cached) => {
+        if (cached) return cached;
+        if (event.request.mode === 'navigate') return caches.match('./index.html');
+        return new Response('', { status: 503, statusText: 'Offline' });
+      }))
+  );
+});
+`;
+        }
+
+        // Membuat ikon PNG 192x192 & 512x512 secara otomatis melalui Canvas
+        function generateAppIconDataUrl(size) {
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            // Background rounded square gradient
+            const radius = size * 0.22;
+            const grad = ctx.createLinearGradient(0, 0, size, size);
+            grad.addColorStop(0, '#0f172a');
+            grad.addColorStop(1, '#064e3b');
+
+            ctx.beginPath();
+            ctx.moveTo(radius, 0);
+            ctx.lineTo(size - radius, 0);
+            ctx.quadraticCurveTo(size, 0, size, radius);
+            ctx.lineTo(size, size - radius);
+            ctx.quadraticCurveTo(size, size, size - radius, size);
+            ctx.lineTo(radius, size);
+            ctx.quadraticCurveTo(0, size, 0, size - radius);
+            ctx.lineTo(0, radius);
+            ctx.quadraticCurveTo(0, 0, radius, 0);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // Border tipis emerald
+            ctx.lineWidth = Math.max(2, size * 0.02);
+            ctx.strokeStyle = '#10b981';
+            ctx.stroke();
+
+            // Gambar Barbel (Dumbbell) di tengah
+            ctx.save();
+            ctx.translate(size / 2, size * 0.46);
+            ctx.rotate(-Math.PI / 6);
+
+            const barW = size * 0.44;
+            const barH = size * 0.055;
+            ctx.fillStyle = '#34d399';
+            ctx.fillRect(-barW / 2, -barH / 2, barW, barH);
+
+            // Plat Kiri
+            ctx.fillStyle = '#10b981';
+            ctx.beginPath();
+            ctx.roundRect(-barW * 0.42, -size * 0.16, size * 0.065, size * 0.32, size * 0.02);
+            ctx.roundRect(-barW * 0.54, -size * 0.11, size * 0.055, size * 0.22, size * 0.018);
+            // Plat Kanan
+            ctx.roundRect(barW * 0.42 - size * 0.065, -size * 0.16, size * 0.065, size * 0.32, size * 0.02);
+            ctx.roundRect(barW * 0.54 - size * 0.055, -size * 0.11, size * 0.055, size * 0.22, size * 0.018);
+            ctx.fill();
+            ctx.restore();
+
+            // Teks "GYM" kecil di bawah
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = `800 ${Math.round(size * 0.12)}px Inter, sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('GYMTRACK', size / 2, size * 0.82);
+
+            return canvas.toDataURL('image/png');
+        }
+
+        function initPwaFeatures() {
+            const installBtn = document.getElementById('installAppBtn');
+            const pwaStatusBadge = document.getElementById('pwa-status-badge');
+
+            // 1. Deteksi mode standalone (sudah terinstal di HP)
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+            if (isStandalone) {
+                if (installBtn) installBtn.classList.add('hidden');
+                if (pwaStatusBadge) {
+                    pwaStatusBadge.textContent = 'Terinstal (Standalone)';
+                    pwaStatusBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+                }
+            }
+
+            // 2. Tangkap event beforeinstallprompt
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                if (installBtn && !isStandalone) {
+                    installBtn.classList.remove('hidden');
+                    installBtn.classList.add('ring-2', 'ring-sky-400/50');
+                }
+            });
+
+            // 3. Sembunyikan tombol instal setelah aplikasi berhasil diinstal
+            window.addEventListener('appinstalled', () => {
+                deferredInstallPrompt = null;
+                if (installBtn) installBtn.classList.add('hidden');
+                if (pwaStatusBadge) {
+                    pwaStatusBadge.textContent = 'Terinstal (Standalone)';
+                    pwaStatusBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
+                }
+                showToast('GymTrack Pro berhasil diinstal di perangkat Anda!');
+            });
+
+            // 4. Fallback Inline Manifest jika file ./manifest.json belum tersedia di environment preview
+            fetch('./manifest.json', { method: 'HEAD' })
+                .then((res) => {
+                    if (!res.ok) throw new Error('Manifest file not found');
+                })
+                .catch(() => {
+                    try {
+                        const icon192 = generateAppIconDataUrl(192);
+                        const icon512 = generateAppIconDataUrl(512);
+                        const manifestObj = getPwaManifestObject(icon192, icon512);
+                        const blob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                        const manifestUrl = URL.createObjectURL(blob);
+                        const linkEl = document.getElementById('pwa-manifest-link');
+                        if (linkEl) linkEl.href = manifestUrl;
+                    } catch (err) {
+                        // Abaikan jika diblokir sandbox
+                    }
+                });
+
+            // 5. Registrasi Service Worker (./sw.js) setelah halaman dimuat
+            if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+                window.addEventListener('load', () => {
+                    navigator.serviceWorker.register('./sw.js')
+                        .then(() => {
+                            if (pwaStatusBadge && !isStandalone) {
+                                pwaStatusBadge.textContent = 'PWA Siap';
+                                pwaStatusBadge.className = 'text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300';
+                            }
+                        })
+                        .catch(() => {
+                            // Jika sw.js belum diletakkan di root saat mode preview, tidak mengganggu aplikasi
+                        });
+                });
+            }
+        }
+
+        function handleInstallAppClick() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                deferredInstallPrompt.userChoice.then((choiceResult) => {
+                    if (choiceResult.outcome === 'accepted') {
+                        deferredInstallPrompt = null;
+                    }
+                });
+            } else {
+                // Tampilkan modal panduan instalasi untuk iOS Safari / browser tanpa prompt otomatis
+                const modal = document.getElementById('modal-pwa-guide');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+                lucide.createIcons();
+            }
+        }
+
+        function closePwaGuideModal() {
+            const modal = document.getElementById('modal-pwa-guide');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // Fungsi Unduh File PWA Siap Deploy
+        function triggerBlobDownload(blob, filename) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }
+
+        function downloadManifestFile() {
+            const manifestObj = getPwaManifestObject('icon-192.png', 'icon-512.png');
+            const blob = new Blob([JSON.stringify(manifestObj, null, 2)], { type: 'application/json' });
+            triggerBlobDownload(blob, 'manifest.json');
+            showToast('File manifest.json berhasil diunduh!');
+        }
+
+        function downloadServiceWorkerFile() {
+            const swCode = getServiceWorkerCodeString();
+            const blob = new Blob([swCode], { type: 'application/javascript' });
+            triggerBlobDownload(blob, 'sw.js');
+            showToast('File sw.js berhasil diunduh!');
+        }
+
+        function downloadPwaIcon(size) {
+            const dataUrl = generateAppIconDataUrl(size);
+            fetch(dataUrl)
+                .then(res => res.blob())
+                .then(blob => {
+                    triggerBlobDownload(blob, `icon-${size}.png`);
+                    showToast(`Ikon icon-${size}.png berhasil diunduh!`);
+                });
+        }
+
+        function downloadAllPwaBundle() {
+            downloadManifestFile();
+            setTimeout(() => downloadServiceWorkerFile(), 300);
+            setTimeout(() => downloadPwaIcon(192), 600);
+            setTimeout(() => downloadPwaIcon(512), 900);
+        }
+
+        // =====================================================================
+        // BAGIAN 2: FITUR SUPPORT DEVELOPER (QRIS) SESUAI DOKUMENTASI
+        // =====================================================================
+        function initSupportModalFeatures() {
+            const supportBtn = document.getElementById('supportHeaderBtn');
+            const supportModal = document.getElementById('supportModal');
+            const closeTopBtn = document.getElementById('closeSupportTopBtn');
+            const closeBottomBtn = document.getElementById('closeSupportModalBtn');
+            const qrisImg = document.getElementById('qrisImage');
+            const qrisFrame = document.getElementById('qrisFrameContainer');
+            const qrisFallback = document.getElementById('qrisFallbackNotice');
+
+            let triedJpgFallback = false;
+
+            function openSupportModal() {
+                supportModal.classList.remove('hidden');
+                supportModal.classList.add('flex');
+            }
+
+            function closeSupportModal() {
+                supportModal.classList.add('hidden');
+                supportModal.classList.remove('flex');
+            }
+
+            if (supportBtn) supportBtn.addEventListener('click', openSupportModal);
+            if (closeTopBtn) closeTopBtn.addEventListener('click', closeSupportModal);
+            if (closeBottomBtn) closeBottomBtn.addEventListener('click', closeSupportModal);
+
+            // Tutup modal saat klik backdrop di luar kartu
+            if (supportModal) {
+                supportModal.addEventListener('click', (e) => {
+                    if (e.target === supportModal) {
+                        closeSupportModal();
+                    }
+                });
+            }
+
+            // Penanganan Load & Fallback Gambar QRIS (./qris.png -> ./qris.jpg -> Notice)
+            if (qrisImg) {
+                qrisImg.addEventListener('load', () => {
+                    qrisFrame.classList.remove('hidden');
+                    qrisFallback.classList.add('hidden');
+                });
+
+                qrisImg.addEventListener('error', () => {
+                    if (!triedJpgFallback) {
+                        triedJpgFallback = true;
+                        qrisImg.src = './qris.jpg';
+                    } else {
+                        qrisFrame.classList.add('hidden');
+                        qrisFallback.classList.remove('hidden');
+                    }
+                });
+            }
+        }
+
+        function previewLocalQris(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const qrisImg = document.getElementById('qrisImage');
+                const qrisFrame = document.getElementById('qrisFrameContainer');
+                const qrisFallback = document.getElementById('qrisFallbackNotice');
+                qrisImg.src = e.target.result;
+                qrisFrame.classList.remove('hidden');
+                qrisFallback.classList.add('hidden');
+                showToast('Pratinjau gambar QRIS dimuat!');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Jalankan aplikasi saat halaman selesai dimuat
+        window.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
